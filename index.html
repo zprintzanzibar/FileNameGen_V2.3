@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Zprint Filename Generator V 2.3</title>
+<style>
+body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4;padding:24px}
+.container{max-width:880px;margin:auto;background:#fff;padding:24px;border-radius:12px;
+box-shadow:0 4px 14px rgba(0,0,0,.12)}
+h2{text-align:center;margin-bottom:20px}
+label{font-weight:600;margin-top:12px;display:block}
+input,select{width:100%;padding:10px;margin-top:6px;border-radius:8px;border:1px solid #ccc}
+button{width:100%;padding:14px;margin-top:18px;border:none;border-radius:8px;background:#0077cc;
+color:white;font-size:18px;cursor:pointer}
+button:hover{background:#005fa3}
+.output{margin-top:20px;padding:15px;background:#eef7ff;border-left:4px solid #0077cc;
+font-size:18px;display:none;word-break:break-all}
+.row{display:flex;gap:12px;margin-top:12px}
+.btn-small{flex:1;padding:12px;border-radius:8px;border:none;cursor:pointer;color:white;font-size:15px}
+.copy{background:#28a745}
+.download{background:#444}
+.pdf{background:#c0392b}
+.small{font-size:13px;color:#666;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="container">
+<h2>Zprint Filename Generator V 2.3</h2>
+
+<label>Date (auto)</label>
+<input id="dateField" readonly />
+
+<label>Category</label>
+<select id="category">
+<option>-- select --</option>
+<option>PVC</option><option>Embroidery</option><option>Fabric</option>
+<option>Banner</option><option>Map</option><option>Sublimation</option>
+<option>DTF</option><option>POP</option><option>Contra</option>
+<option>Clear Sticker</option><option>Stand Banner</option>
+<option>Tear Drop</option><option>Telescope</option>
+<option>Flatbed</option><option>Canvas</option>
+<option value="CUSTOM">Custom Input</option>
+</select>
+
+<input id="customCategory" placeholder="Custom category" style="display:none" />
+
+<label>Subcategory</label>
+<select id="subcategory"></select>
+
+<label>Client Name</label>
+<input id="client" />
+
+<label>Client Phone (Job Card & WhatsApp)</label>
+<input id="phone" />
+
+<label>Description</label>
+<input id="description" />
+
+<label>Version</label>
+<input id="version" value="V2.3"/>
+
+<button id="generateBtn">Generate Filename</button>
+
+<div id="output" class="output"></div>
+
+<div class="row">
+<button id="copyBtn" class="btn-small copy" style="display:none;">Copy Filename</button>
+<button id="downloadBtn" class="btn-small download" style="display:none;">Download Filename</button>
+<button id="pdfBtn" class="btn-small pdf" style="display:none;">Download Job Card PDF</button>
+</div>
+
+<div class="small">
+Central WO • Google Sheet logging • Job Card PDF download
+</div>
+</div>
+
+<script>
+const ENDPOINT = "https://script.google.com/macros/s/AKfycbxmh0YQlS7MVLfjIUcBqoluYBNdEnUqA2epBlvMIKlUT9hf61dYQM64QYTiEVj4YhUu/exec";
+
+let lastPDFUrl = "";
+
+function today() {
+  const d = new Date();
+  return String(d.getFullYear()).slice(-2) +
+         String(d.getMonth()+1).padStart(2,'0') +
+         String(d.getDate()).padStart(2,'0');
+}
+
+document.getElementById("dateField").value = today();
+
+const MAP = {
+  "PVC":{code:"PVC",subs:{"Sticker":"STK","Print&Cut":"P&C","Print&Cut UV":"P&CUV","UV":"UV"}},
+  "Embroidery":{code:"EMB",subs:{"Standard":"STD","Logo":"LOGO","Names":"NAME"}},
+  "Fabric":{code:"FAB",subs:{"Cotton":"COT","Poly":"POLY","Flex":"FLEX"}},
+  "Banner":{code:"BNR",subs:{"UV":"UV","Eco":"ECO"}},
+  "Map":{code:"MAP",subs:{"Normal":"NRM","PP":"PP","POP":"POP"}},
+  "Sublimation":{code:"SUB",subs:{"Mug":"MUG","Plate":"PLT","Cloth":"CLTH"}},
+  "DTF":{code:"DTF",subs:{}},
+  "POP":{code:"POP",subs:{"UV":"UV","Shelf Talker":"SHTLK","Dangler":"DANG","Wobbler":"WOB"}},
+  "Contra":{code:"CNTRA",subs:{"UV":"UV"}},
+  "Clear Sticker":{code:"CLRST",subs:{"UV":"UV","Eco":"ECO","Print&Cut":"P&C"}},
+  "Stand Banner":{code:"STBNR",subs:{"Standard":"STD","Premium":"PREM"}},
+  "Tear Drop":{code:"TRDRP",subs:{"Small":"S","Medium":"M","Large":"L"}},
+  "Telescope":{code:"TLSCP",subs:{"Small":"S","Medium":"M","Large":"L"}},
+  "Flatbed":{code:"FLAT",subs:{"UV_DTF":"UVDTF","Pen":"PEN","Keyholder":"KEY","Acrylic":"ACR"}},
+  "Canvas":{code:"CNVAS",subs:{"UV":"UV","Eco":"ECO"}}
+};
+
+const catSel = document.getElementById("category");
+const subSel = document.getElementById("subcategory");
+
+catSel.onchange = () => {
+  subSel.innerHTML = "";
+  document.getElementById("customCategory").style.display =
+    catSel.value === "CUSTOM" ? "block" : "none";
+
+  const subs = MAP[catSel.value]?.subs || {};
+  if (Object.keys(subs).length === 0) {
+    subSel.innerHTML = "<option>NA</option>";
+  } else {
+    Object.keys(subs).forEach(s => subSel.add(new Option(s,s)));
+  }
+};
+
+async function getNextWO() {
+  const r = await fetch(ENDPOINT + "?action=next",{cache:"no-store"});
+  return (await r.json()).nextWO;
+}
+
+async function logWO(data) {
+  const params = new URLSearchParams({...data, action:"log"});
+  const res = await fetch(ENDPOINT + "?" + params.toString());
+  const json = await res.json();
+  lastPDFUrl = json.pdfUrl || "";
+}
+
+document.getElementById("generateBtn").onclick = async () => {
+  const cat = catSel.value === "CUSTOM"
+    ? document.getElementById("customCategory").value.trim()
+    : catSel.value;
+
+  if (!cat || !client.value || !phone.value || !description.value) {
+    alert("Please fill all required fields");
+    return;
+  }
+
+  const sub = subSel.value || "NA";
+  const wo = await getNextWO();
+
+  const cCode = catSel.value === "CUSTOM"
+    ? cat.slice(0,6).toUpperCase()
+    : MAP[cat].code;
+
+  const sCode = MAP[cat]?.subs[sub] || sub;
+
+  const filename =
+    (wo + "_" + today() + "_" + cCode + "_" + sCode + "_" +
+     client.value + "_" + description.value + "_" + version.value)
+    .toUpperCase().replace(/\s+/g,"_");
+
+  output.style.display = "block";
+  output.textContent = filename;
+
+  copyBtn.style.display =
+  downloadBtn.style.display =
+  pdfBtn.style.display = "inline-block";
+
+  await logWO({
+    wo: wo,
+    date: today(),
+    category: cat,
+    subcat: sub,
+    client: client.value,
+    phone: phone.value,
+    desc: description.value,
+    version: version.value,
+    filename: filename
+  });
+};
+
+copyBtn.onclick = () => navigator.clipboard.writeText(output.textContent);
+
+downloadBtn.onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([output.textContent]));
+  a.download = output.textContent + ".txt";
+  a.click();
+};
+
+pdfBtn.onclick = () => {
+  if (!lastPDFUrl) {
+    alert("PDF not ready yet");
+    return;
+  }
+  window.open(lastPDFUrl,"_blank");
+};
+</script>
+</body>
+</html>
